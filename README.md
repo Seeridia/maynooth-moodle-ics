@@ -51,6 +51,22 @@ https://moodle.seeridia.top/calendar?token=YOUR_TOKEN_HERE&leadTime=30
    - `PORT`：服务监听端口（默认 3000）
    - `MOODLE_URL`：Moodle WebService 端点（默认使用 Maynooth Moodle）
    - `MOODLE_TIMEOUT_MS`：请求 Moodle 的超时时间（默认 10000 毫秒）
+   - `MOODLE_PROXY`：获取 Moodle 日程时使用的 HTTP、HTTPS 或 SOCKS5 代理，留空时沿用原有网络设置
+
+   在服务端的 `.env` 中任选一行，重启服务后生效，无需修改订阅链接。
+
+   ```dotenv
+   # SOCKS5，本机解析 Moodle 域名
+   MOODLE_PROXY=socks5://127.0.0.1:1080
+   # SOCKS5，由代理解析 Moodle 域名
+   MOODLE_PROXY=socks5h://127.0.0.1:1080
+   # HTTP 代理
+   MOODLE_PROXY=http://127.0.0.1:7890
+   ```
+
+   需要认证时可写成 `socks5h://用户名:密码@代理地址:端口`，用户名和密码中的特殊字符需做 URL 编码。
+   本地使用 SOCKS5 时请使用与 Docker 镜像一致的 Bun 1.5.0，旧版 1.3.4 无法使用该代理。
+   Docker 中的 `127.0.0.1` 指向容器自身，请填写容器能访问的代理地址。
 
 环境变量为空时会使用上述默认值；提供的端口、URL 或超时格式错误时，服务会在
 启动阶段报错并退出。

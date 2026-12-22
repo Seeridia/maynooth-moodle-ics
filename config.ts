@@ -4,6 +4,7 @@
 type Env = {
   PORT: number;
   MOODLE_URL: string;
+  MOODLE_PROXY?: string;
   MOODLE_TIMEOUT_MS: number;
 };
 
@@ -24,29 +25,31 @@ function parseInteger(
   return num;
 }
 
-function parseUrl(name: string, value: string | undefined, fallback: string) {
-  const rawValue = value?.trim() || fallback;
-
+function parseUrl(name: string, value: string, protocols = ["http:", "https:"]) {
   try {
-    const url = new URL(rawValue);
-    if (url.protocol !== "http:" && url.protocol !== "https:") {
-      throw new Error("unsupported protocol");
+    const url = new URL(value);
+    if (!url.hostname || !protocols.includes(url.protocol) || url.port === "0") {
+      throw new Error("Invalid URL");
     }
     return url.toString();
   } catch {
     throw new Error(
-      `Environment variable ${name} must be a valid HTTP(S) URL, got: ${rawValue}`
+      `Environment variable ${name} must be a valid URL (${protocols.join(", ")})`
     );
   }
 }
 
+const moodleProxy = process.env.MOODLE_PROXY?.trim();
 const env: Env = {
   PORT: parseInteger("PORT", process.env.PORT, 3000, 1, 65535),
   MOODLE_URL: parseUrl(
     "MOODLE_URL",
-    process.env.MOODLE_URL,
-    "https://moodle.maynoothuniversity.ie/webservice/rest/server.php"
+    process.env.MOODLE_URL?.trim() ||
+      "https://moodle.maynoothuniversity.ie/webservice/rest/server.php"
   ),
+  MOODLE_PROXY: moodleProxy
+    ? parseUrl("MOODLE_PROXY", moodleProxy, ["http:", "https:", "socks5:", "socks5h:"])
+    : undefined,
   MOODLE_TIMEOUT_MS: parseInteger(
     "MOODLE_TIMEOUT_MS",
     process.env.MOODLE_TIMEOUT_MS,
@@ -58,4 +61,5 @@ const env: Env = {
 
 export const PORT = env.PORT;
 export const MOODLE_URL = env.MOODLE_URL;
+export const MOODLE_PROXY = env.MOODLE_PROXY;
 export const MOODLE_TIMEOUT_MS = env.MOODLE_TIMEOUT_MS;

@@ -1,8 +1,9 @@
-import axios from "axios";
+import axios, { type AxiosRequestConfig } from "axios";
+import { SocksProxyAgent } from "socks-proxy-agent";
 import type { Response, Event, ErrorResponse } from "../types/event";
 import ical from "ical-generator";
 import { htmlToText } from "html-to-text";
-import { MOODLE_TIMEOUT_MS, MOODLE_URL } from "../config";
+import { MOODLE_PROXY, MOODLE_TIMEOUT_MS, MOODLE_URL } from "../config";
 import {
   InvalidMoodleResponseError,
   InvalidTokenError,
@@ -13,6 +14,19 @@ const PAGE_SIZE = 50;
 const MAX_PAGES = 20;
 const INVALID_TOKEN_CODES = new Set(["invalidtoken", "accessexception"]);
 
+function createProxyOptions(proxy?: string): AxiosRequestConfig {
+  if (!proxy) return {};
+  if (proxy.startsWith("socks5:") || proxy.startsWith("socks5h:")) {
+    const agent = new SocksProxyAgent(proxy, { timeout: MOODLE_TIMEOUT_MS });
+    // Let the agent handle both protocols without a second proxy from the environment.
+    return { proxy: false, httpAgent: agent, httpsAgent: agent };
+  }
+  // Bun's fetch tunnels HTTPS through the HTTP(S) proxy using CONNECT.
+  return { adapter: "fetch", fetchOptions: { proxy } };
+}
+
+const proxyOptions = createProxyOptions(MOODLE_PROXY);
+
 /**
  * 从 Moodle 获取用户事件数据
  * @param wstoken Moodle Web Service Token
@@ -22,6 +36,10 @@ async function fetchPage(
   wstoken: string,
   afterEventId: number
 ): Promise<Response> {
+  // Axios's socket timeout starts after the SOCKS handshake.
+  const deadline = proxyOptions.httpAgent
+    ? AbortSignal.timeout(MOODLE_TIMEOUT_MS)
+    : undefined;
   try {
     const params = {
       wsfunction: "core_calendar_get_action_events_by_timesort",
@@ -35,6 +53,8 @@ async function fetchPage(
     const response = await axios.get<Response | ErrorResponse>(MOODLE_URL, {
       params,
       timeout: MOODLE_TIMEOUT_MS,
+      signal: deadline,
+      ...proxyOptions,
     });
     const data = response.data;
 
@@ -52,7 +72,8 @@ async function fetchPage(
     return data;
   } catch (error) {
     if (axios.isAxiosError(error)) {
-      const timedOut = error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
+      const timedOut =
+        deadline?.aborted || error.code === "ECONNABORTED" || error.code === "ETIMEDOUT";
       throw new UpstreamError(
         timedOut ? "Moodle request timed out" : "Failed to fetch data from Moodle",
         timedOut ? 504 : 502

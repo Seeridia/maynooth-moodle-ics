@@ -1,4 +1,4 @@
-FROM oven/bun:1.3.4 AS base
+FROM oven/bun:1.5.0 AS base
 WORKDIR /app
 
 COPY package.json bun.lock ./
